@@ -1,0 +1,48 @@
+name: iOS IPA build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'App/**'
+      - 'Sources/**'
+      - 'Vendor/**'
+      - 'Tools/generate_project.py'
+      - '.github/workflows/ios-ipa.yml'
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Generate Xcode project
+        env:
+          TDS_BUNDLE_IDENTIFIER: com.hanlinzhou.SameDeviceCarPlayPoC
+        run: python3 Tools/generate_project.py
+
+      - name: Build iOS app
+        run: |
+          xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO -derivedDataPath "$RUNNER_TEMP/CarWithin-build" build
+
+      - name: Package IPA
+        run: |
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          ditto "$RUNNER_TEMP/CarWithin-build/Build/Products/Release-iphoneos/TDSCarKit.app" "$RUNNER_TEMP/ipa/Payload/TDSCarKit.app"
+          cd "$RUNNER_TEMP/ipa"
+          /usr/bin/zip -qr "$GITHUB_WORKSPACE/CarWithin-unsigned.ipa" Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v7
+        with:
+          name: CarWithin-iOS-unsigned
+          path: CarWithin-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
